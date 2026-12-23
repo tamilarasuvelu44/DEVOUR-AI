@@ -1,0 +1,16 @@
+{
+  "name": "DEVOUR AI",
+  "short_name": "DEVOUR AI",
+  "description": "Think Beyond. Create Without Limits. Conversational AI Workspace.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070812",
+  "theme_color": "#7C3AED",
+  "icons": [
+    {
+      "src": "/src/assets/images/devour_ai_logo_icon_1798029700919.jpg",
+      "sizes": "1024x1024",
+      "type": "image/jpeg"
+    }
+  ]
+}

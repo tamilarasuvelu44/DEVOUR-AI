@@ -1,0 +1,412 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'tamilarasuvelu44@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidModel(model) {
+      return model is string
+        && model.size() >= 1
+        && model.size() <= 80
+        && model.matches('^[a-zA-Z0-9._\\-/:]+$');
+    }
+
+    function isValidVoice(voice) {
+      return voice is string && (
+        voice == 'Kore' ||
+        voice == 'Puck' ||
+        voice == 'Charon' ||
+        voice == 'Fenrir' ||
+        voice == 'Zephyr'
+      );
+    }
+
+    // Entity validators (anti-update-gap blueprints)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'photoURL', 'role', 'theme',
+          'language', 'defaultModel', 'defaultVoice', 'personalization',
+          'memoryEnabled', 'notificationsEnabled', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'photoURL', 'role', 'theme',
+          'language', 'defaultModel', 'defaultVoice', 'personalization',
+          'memoryEnabled', 'notificationsEnabled', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.role is string && data.role == 'user'
+        && data.theme is string && (data.theme == 'dark' || data.theme == 'light')
+        && data.language is string && data.language.size() >= 2 && data.language.size() <= 16
+        && isValidModel(data.defaultModel)
+        && isValidVoice(data.defaultVoice)
+        && data.personalization is string && data.personalization.size() <= 2000
+        && data.memoryEnabled is bool
+        && data.notificationsEnabled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'model', 'assistantId', 'assistantName',
+          'archived', 'pinned', 'messageCount', 'preview', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'model', 'assistantId', 'assistantName',
+          'archived', 'pinned', 'messageCount', 'preview', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && isValidModel(data.model)
+        && data.assistantId is string && data.assistantId.size() <= 128
+        && data.assistantName is string && data.assistantName.size() <= 80
+        && data.archived is bool
+        && data.pinned is bool
+        && data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 10000
+        && data.preview is string && data.preview.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data, conversationId) {
+      return data.keys().hasAll([
+          'ownerId', 'conversationId', 'role', 'content', 'model',
+          'sources', 'attachmentNames', 'feedback', 'tokenEstimate', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'conversationId', 'role', 'content', 'model',
+          'sources', 'attachmentNames', 'feedback', 'tokenEstimate', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.conversationId is string && data.conversationId == conversationId
+        && data.role is string && (data.role == 'user' || data.role == 'assistant')
+        && data.content is string && data.content.size() <= 40000
+        && data.model is string && data.model.size() <= 80
+        && data.sources is list && data.sources.size() <= 12
+        && (data.sources.size() == 0 || data.sources[0] is map)
+        && data.attachmentNames is list && data.attachmentNames.size() <= 8
+        && (data.attachmentNames.size() == 0 || data.attachmentNames[0] is string)
+        && data.feedback is string && (data.feedback == 'none' || data.feedback == 'up' || data.feedback == 'down')
+        && data.tokenEstimate is int && data.tokenEstimate >= 0 && data.tokenEstimate <= 200000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMemory(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'content', 'category', 'enabled', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'content', 'category', 'enabled', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 2000
+        && data.category is string && (
+          data.category == 'preference' ||
+          data.category == 'fact' ||
+          data.category == 'workflow' ||
+          data.category == 'context'
+        )
+        && data.enabled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssistant(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'description', 'instructions', 'model',
+          'webSearchEnabled', 'memoryEnabled', 'knowledgeNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'description', 'instructions', 'model',
+          'webSearchEnabled', 'memoryEnabled', 'knowledgeNote', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.description is string && data.description.size() <= 300
+        && data.instructions is string && data.instructions.size() >= 1 && data.instructions.size() <= 8000
+        && isValidModel(data.model)
+        && data.webSearchEnabled is bool
+        && data.memoryEnabled is bool
+        && data.knowledgeNote is string && data.knowledgeNote.size() <= 8000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedItem(data) {
+      return data.keys().hasAll([
+          'ownerId', 'itemType', 'title', 'content', 'sourceConversationId',
+          'tags', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'itemType', 'title', 'content', 'sourceConversationId',
+          'tags', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.itemType is string && (
+          data.itemType == 'response' ||
+          data.itemType == 'research' ||
+          data.itemType == 'document' ||
+          data.itemType == 'code' ||
+          data.itemType == 'data'
+        )
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 20000
+        && data.sourceConversationId is string && data.sourceConversationId.size() <= 128
+        && data.tags is list && data.tags.size() <= 8
+        && (data.tags.size() == 0 || data.tags[0] is string)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsageLog(data) {
+      return data.keys().hasAll([
+          'ownerId', 'model', 'feature', 'inputTokens', 'outputTokens', 'latencyMs', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'model', 'feature', 'inputTokens', 'outputTokens', 'latencyMs', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 80
+        && data.feature is string && (
+          data.feature == 'chat' ||
+          data.feature == 'search' ||
+          data.feature == 'vision' ||
+          data.feature == 'voice' ||
+          data.feature == 'tts' ||
+          data.feature == 'data' ||
+          data.feature == 'embedding'
+        )
+        && data.inputTokens is int && data.inputTokens >= 0 && data.inputTokens <= 500000
+        && data.outputTokens is int && data.outputTokens >= 0 && data.outputTokens <= 500000
+        && data.latencyMs is int && data.latencyMs >= 0 && data.latencyMs <= 300000
+        && data.createdAt is timestamp;
+    }
+
+    // Admin registry (read-only from client SDK)
+    match /admins/{adminId} {
+      allow get: if isVerified() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Private User Profiles & Settings (PII strictly isolated)
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && (request.auth.uid == userId || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'photoURL', 'theme', 'language', 'defaultModel',
+          'defaultVoice', 'personalization', 'memoryEnabled', 'notificationsEnabled', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+    }
+
+    // Conversations
+    match /conversations/{conversationId} {
+      allow get: if isVerified() && isValidId(conversationId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(conversationId)
+        && isValidConversation(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(conversationId)
+        && isValidConversation(incoming())
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'model', 'archived', 'pinned', 'messageCount', 'preview', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerified() && isValidId(conversationId) && (existing().ownerId == request.auth.uid || isAdmin());
+
+      // Messages subcollection with Master Gate ownership check
+      match /messages/{messageId} {
+        allow get: if isVerified() && isValidId(conversationId) && isValidId(messageId) && (existing().ownerId == request.auth.uid || isAdmin());
+        allow list: if isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+        allow create: if isVerified()
+          && isValidId(conversationId)
+          && isValidId(messageId)
+          && isValidMessage(incoming(), conversationId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/conversations/$(conversationId))
+          && get(/databases/$(database)/documents/conversations/$(conversationId)).data.ownerId == request.auth.uid;
+        allow update: if isVerified()
+          && isValidId(conversationId)
+          && isValidId(messageId)
+          && isValidMessage(incoming(), conversationId)
+          && (
+            isAdmin() ||
+            (
+              existing().ownerId == request.auth.uid
+              && incoming().ownerId == existing().ownerId
+              && incoming().conversationId == existing().conversationId
+              && incoming().role == existing().role
+              && incoming().createdAt == existing().createdAt
+              && incoming().updatedAt == request.time
+              && get(/databases/$(database)/documents/conversations/$(conversationId)).data.ownerId == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'feedback', 'tokenEstimate', 'updatedAt'])
+            )
+          );
+        allow delete: if isVerified()
+          && isValidId(conversationId)
+          && isValidId(messageId)
+          && (existing().ownerId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // Persistent Semantic Memories
+    match /memories/{memoryId} {
+      allow get: if isVerified() && isValidId(memoryId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(memoryId)
+        && isValidMemory(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(memoryId)
+        && isValidMemory(incoming())
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'category', 'enabled', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(memoryId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Custom AI Assistants
+    match /assistants/{assistantId} {
+      allow get: if isVerified() && isValidId(assistantId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(assistantId)
+        && isValidAssistant(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(assistantId)
+        && isValidAssistant(incoming())
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'description', 'instructions', 'model',
+              'webSearchEnabled', 'memoryEnabled', 'knowledgeNote', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerified() && isValidId(assistantId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Library Saved Items
+    match /savedItems/{itemId} {
+      allow get: if isVerified() && isValidId(itemId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(itemId)
+        && isValidSavedItem(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(itemId)
+        && isValidSavedItem(incoming())
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['itemType', 'title', 'content', 'tags', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(itemId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Usage Logs (append-only for users; readable by owner or admin)
+    match /usageLogs/{logId} {
+      allow get: if isVerified() && isValidId(logId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(logId)
+        && isValidUsageLog(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

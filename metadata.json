@@ -1,0 +1,6 @@
+{
+  "name": "DEVOUR AI",
+  "description": "Think Beyond. Create Without Limits. An intelligent conversational AI workspace with streaming chat, web research grounding, document and vision analysis, semantic memory, voice AI, data visualization, and custom assistants.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,125 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-[#F6F7FB] text-[#11131C] dark:bg-[#070812] dark:text-[#EEF0FA] transition-colors duration-200;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+/* Custom quiet scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 125, 140, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 125, 140, 0.42);
+}
+
+/* Markdown prose polish */
+.devour-prose {
+  font-size: 0.96rem;
+  line-height: 1.68;
+  max-width: 72ch;
+}
+
+.devour-prose p + p {
+  margin-top: 0.85em;
+}
+
+.devour-prose h1,
+.devour-prose h2,
+.devour-prose h3,
+.devour-prose h4 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin-top: 1.35em;
+  margin-bottom: 0.45em;
+  line-height: 1.28;
+}
+
+.devour-prose h1 { font-size: 1.35rem; }
+.devour-prose h2 { font-size: 1.18rem; }
+.devour-prose h3 { font-size: 1.05rem; }
+
+.devour-prose ul,
+.devour-prose ol {
+  margin: 0.65em 0;
+  padding-left: 1.35em;
+}
+
+.devour-prose ul { list-style-type: disc; }
+.devour-prose ol { list-style-type: decimal; }
+.devour-prose li + li { margin-top: 0.3em; }
+
+.devour-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.9em 0;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.devour-prose th,
+.devour-prose td {
+  padding: 0.5rem 0.7rem;
+  border-bottom: 1px solid rgba(148, 154, 170, 0.2);
+  text-align: left;
+}
+
+.devour-prose th {
+  font-weight: 600;
+}
+
+.devour-prose blockquote {
+  padding: 0.55rem 0.95rem;
+  margin: 0.85em 0;
+  border-radius: 0.5rem;
+  background: rgba(124, 58, 237, 0.06);
+}
+
+.devour-prose a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
